@@ -20,11 +20,32 @@ use JoanFo\DiscordWebhooks\Schemas\DiscordSchema;
  *  - true/false come out as "true"/"false" instead of "1"/nothing
  *  - an embed field whose name or value ends up blank gets "-", because Discord
  *    rejects the whole message over one empty field
+ *  - text longer than Discord's limits is cut short with "…" instead of the whole
+ *    message being rejected
  * Unknown paths still come out as their own name, as in the panel.
  */
 class SafeDiscordSchema extends DiscordSchema
 {
     private const BLANK_FIELD = '-';
+
+    /** Discord's per-part length limits. */
+    private const LIMITS = [
+        'content' => 2000,
+        'username' => 80,
+        'thread_name' => 100,
+    ];
+
+    private const EMBED_LIMITS = [
+        'title' => 256,
+        'description' => 4096,
+        'author.name' => 256,
+        'footer.text' => 2048,
+    ];
+
+    private const FIELD_LIMITS = [
+        'name' => 256,
+        'value' => 1024,
+    ];
 
     public function preparePayload(WebhookConfiguration $webhookConfiguration, array $eventData): array
     {
@@ -34,7 +55,7 @@ class SafeDiscordSchema extends DiscordSchema
             return parent::preparePayload($webhookConfiguration, $eventData);
         }
 
-        $filled = $this->fillFields($this->fill($template, $eventData));
+        $filled = $this->limit($this->fillFields($this->fill($template, $eventData)));
 
         $copy = clone $webhookConfiguration;
         $copy->payload = $filled;
@@ -82,6 +103,61 @@ class SafeDiscordSchema extends DiscordSchema
                 default => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '',
             };
         }, $subject) ?? $subject;
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $payload
+     * @return array<mixed, mixed>
+     */
+    private function limit(array $payload): array
+    {
+        foreach (self::LIMITS as $key => $max) {
+            $payload = $this->cut($payload, $key, $max);
+        }
+
+        if (!isset($payload['embeds']) || !is_array($payload['embeds'])) {
+            return $payload;
+        }
+
+        foreach ($payload['embeds'] as $e => $embed) {
+            if (!is_array($embed)) {
+                continue;
+            }
+
+            foreach (self::EMBED_LIMITS as $key => $max) {
+                $embed = $this->cut($embed, $key, $max);
+            }
+
+            if (isset($embed['fields']) && is_array($embed['fields'])) {
+                foreach ($embed['fields'] as $f => $field) {
+                    if (is_array($field)) {
+                        foreach (self::FIELD_LIMITS as $key => $max) {
+                            $field = $this->cut($field, $key, $max);
+                        }
+                        $embed['fields'][$f] = $field;
+                    }
+                }
+            }
+
+            $payload['embeds'][$e] = $embed;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $node
+     * @return array<mixed, mixed>
+     */
+    private function cut(array $node, string $path, int $max): array
+    {
+        $value = data_get($node, $path);
+
+        if (is_string($value) && mb_strlen($value) > $max) {
+            data_set($node, $path, mb_substr($value, 0, $max - 1) . '…');
+        }
+
+        return $node;
     }
 
     /**

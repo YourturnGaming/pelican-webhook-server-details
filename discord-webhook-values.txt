@@ -164,3 +164,58 @@ CPU limit (%)       {{data.cpu}}
 Swap (MB)           {{data.swap}}
 Install status      {{data.status}}   (blank = OK; an empty field shows "-")
 Event time          {{timestamp}}
+
+
+==================================================================
+EVENTS: Server\Started / Server\Stopped / Server\Crashed
+(added by webhook-server-details 1.4.0)
+==================================================================
+
+Same {{data.<field>}} paths as created/deleted: Server, plus data.power.*
+(Started/Stopped) and data.crash.* (Crashed). One webhook per event.
+
+--- Server\Started ---
+Title:        Server Online
+Description:  {{data.name}} is now running.
+Footer:       {{event}}
+Fields:
+  Server ID     {{data.uuid_short}}
+  Owner         {{data.user.username}}
+  Node          {{data.node.name}}
+  IP:Port       {{data.allocation.ip}}:{{data.allocation.port}}
+
+--- Server\Stopped ---
+Title:        Server Offline
+Description:  {{data.name}} has stopped.
+Footer:       {{event}}
+Fields:
+  Reason        {{data.power.reason}}
+                (Stopped / Exited on its own / Failed to start)
+  Server ID     {{data.uuid_short}}
+  Owner         {{data.user.username}}
+  Node          {{data.node.name}}
+
+--- Server\Crashed ---
+Title:        Server Crashed
+Description:  {{data.name}} crashed. Wings is restarting it.
+Footer:       {{event}}
+Fields:
+  Reason          {{data.crash.reason}}        (Out of memory / Exit code N)
+  Out of Memory   {{data.crash.oom_killed}}
+  Server ID       {{data.uuid_short}}
+  Owner           {{data.user.username}}
+  Node            {{data.node.name}}
+  Last Lines      {{data.crash.logs_block}}    (make this field not inline)
+
+Notes:
+- By default Wings counts any exit it didn't cause as a crash, even typing
+  "stop" in the console. To count only real crashes, set
+  system.crash_detection.detect_clean_exit_as_crash: false in the node's
+  Wings config.yml.
+- Wings only sends the last 2 console lines by default. Raise
+  system.crash_detection_activity_lines (e.g. 15) for more.
+- Crashed comes from Wings' crash detection and arrives with its activity
+  batch (up to ~60 s), often after the Started message from the restart.
+- A repeat crash within Wings' crash timeout isn't restarted or reported as a
+  crash; you'll only get Stopped with "Exited on its own".
+- Restarting a server sends Stopped then Started.

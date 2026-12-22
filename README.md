@@ -18,6 +18,8 @@ It's built to go with [JoanFo1456/discord-webhooks](https://github.com/JoanFo145
 | ✅ **Install complete** event | missing from the event list | back in the list |
 | ⏸️ **Suspended / unsuspended** | only a general "server updated" event | their own events |
 | 🔄 **Reinstall started** | only a general "server updated" event | its own event |
+| ▶️ **Server started / stopped** | no event at all | their own events, with the reason it stopped |
+| 💥 **Server crashed** | no event at all | its own event, with exit code, out-of-memory flag and the last console lines |
 | ⚠️ **Messages with `{{event}}`, quotes or line breaks** | Discord rejects them (error 400) | sent normally |
 | ☑️ **Yes/no values** | `1` or blank | `true` / `false` |
 
@@ -76,10 +78,24 @@ For ready-to-paste embeds for every event, see **[`discord-webhook-values.txt`](
 | a server is suspended | `event: Server\Suspended` |
 | a suspension is lifted | `event: Server\Unsuspended` |
 | a server is deleted | `deleted: Server` |
+| a server comes online | `event: Server\Started` |
+| a server goes offline | `event: Server\Stopped` |
+| a server crashes | `event: Server\Crashed` |
 | a backup finishes | `event: Server\BackupCompleted` |
 | a subuser is added / removed | `event: Server\SubUserAdded` / `SubUserRemoved` |
 
 💡 For reinstalls, pair **ReinstallStarted** with **Installed** to get a "started" message and a "finished" message.
+
+### ⚡ About the power and crash events
+
+- **Started** fires when a server reaches *running*. **Stopped** fires when it reaches *offline*, whatever the cause. `{{data.power.reason}}` tells you why:
+  - `Stopped`: someone stopped, restarted or killed it
+  - `Exited on its own`: the process ended by itself, either a crash or someone typing `stop` in the console
+  - `Failed to start`: it went offline while still starting up
+- **Crashed** comes from Wings' own crash detection, so it follows Wings' rules. By default Wings counts **any** exit it didn't cause as a crash, even a clean one like typing `stop` in the console. Wings sends these in batches (every 60 seconds by default), so the crash message can arrive **after** the "Started" message from the automatic restart.
+- If a server crashes again within Wings' crash timeout (60 seconds by default), Wings doesn't restart it or report a crash. You'll only get **Stopped** with `Exited on its own`.
+- **Restarting** a server sends both **Stopped** and **Started**. When Wings itself restarts, it can send **Started** for every server that comes back up.
+- These events are busy. If you only care about problems, use **Crashed**, plus **Stopped** with the reason shown.
 
 ---
 
@@ -113,6 +129,25 @@ Examples use `data.`. For **Installed**, use `data.server.` instead.
 | Event name | `{{event}}` (no `data.`) |
 | Time | `{{timestamp}}` (no `data.`) |
 
+**Started / Stopped also have:**
+
+| Shows | Value |
+|---|---|
+| Why it stopped | `{{data.power.reason}}` |
+| New state | `{{data.power.state}}` |
+| Previous state | `{{data.power.previous_state}}` |
+| Was it asked for? | `{{data.power.requested}}` → `true` / `false` |
+
+**Crashed also has:**
+
+| Shows | Value |
+|---|---|
+| Reason | `{{data.crash.reason}}` → `Out of memory` or `Exit code 1` |
+| Exit code | `{{data.crash.exit_code}}` |
+| Out of memory? | `{{data.crash.oom_killed}}` → `true` / `false` |
+| Last console lines (code block) | `{{data.crash.logs_block}}` |
+| Last console lines (plain) | `{{data.crash.logs}}` |
+
 **Installed also has:**
 
 | Shows | Value |
@@ -140,6 +175,24 @@ That value was empty, for example a server with no description. The plugin puts 
 2. Is the plugin enabled under **Admin → Plugins**?
 3. Check the panel's log for `Webhook #… delivery … failed`. A `400` usually means a field name was left empty in the editor.
 
+**I never get a Crashed message.**
+Crash detection is set per node in Wings' `config.yml`, not in the panel. It's on by default. Wings skips a crash within 60 seconds of the last one, and messages can take up to a minute to arrive.
+
+**Typing `stop` in the console sends a Crashed message.**
+That's Wings' default. To count only real crashes (a non-zero exit code or out of memory), set this in the node's Wings `config.yml` and restart Wings:
+```yaml
+system:
+  crash_detection:
+    detect_clean_exit_as_crash: false
+```
+
+**The crash log only shows two lines.**
+Wings only sends 2 lines by default. Raise it in the node's Wings `config.yml` and restart Wings:
+```yaml
+system:
+  crash_detection_activity_lines: 15
+```
+
 **`event: Server\Installed` isn't in the event list.**
 Make sure the plugin is installed and enabled. If it still doesn't appear, run `php artisan optimize:clear`.
 
@@ -160,7 +213,11 @@ For server events, the plugin adds the server's node and owner to the data that 
 
 **Suspend, unsuspend and reinstall events.** These only show up as `updated: Server`, which also fires on every other edit. When a server's `status` actually changes, the plugin dispatches `App\Events\Server\Suspended`, `Unsuspended` or `ReinstallStarted` as a plain event name with the server as its data. The panel's `App\Events\*` listener sends them like any other event. If the panel ever adds its own class with one of these names, you'd get duplicate messages.
 
-**Safe Discord values.** The Discord plugin fills `{{values}}` by search-and-replace on the message's JSON text without escaping. A backslash (every `event: Server\…` name), a double quote or a line break makes the JSON invalid, so an empty message is sent and Discord answers 400. The plugin swaps in a subclass of the Discord plugin's own webhook type that fills each value separately, then lets the original finish the message (timestamps, flags, delivery, retries). The panel keeps whichever type registers first under an id, so the swap happens in an `app->booted()` callback. It only happens if `JoanFo\DiscordWebhooks\Schemas\DiscordSchema` is the registered type. Otherwise nothing changes.
+**Power events.** Wings sends every power-state change to the panel as `POST /api/remote/servers/{uuid}/container/status` with `previous_state` and `new_state`. The panel only caches it. The plugin listens for Laravel's `RequestHandled` event and, after a successful status request, dispatches `App\Events\Server\Started` or `Stopped` with the server's fields plus `power.*`.
+
+**Crash event.** Wings logs a `server:crashed` activity (exit code, OOM flag, last console lines) and sends it with its next activity batch. Once the panel has stored it and linked it to the server, it fires `ActivityLogged`. The plugin catches that and dispatches `App\Events\Server\Crashed` with the server's fields plus `crash.*`. The log is trimmed to its last ~1,000 characters so it fits in a Discord field.
+
+**Safe Discord values.** The Discord plugin fills `{{values}}` by search-and-replace on the message's JSON text without escaping. A backslash (every `event: Server\…` name), a double quote or a line break makes the JSON invalid, so an empty message is sent and Discord answers 400. The plugin swaps in a subclass of the Discord plugin's own webhook type that fills each value separately, cuts anything over Discord's length limits, then lets the original finish the message (timestamps, flags, delivery, retries). The panel keeps whichever type registers first under an id, so the swap happens in an `app->booted()` callback. It only happens if `JoanFo\DiscordWebhooks\Schemas\DiscordSchema` is the registered type. Otherwise nothing changes.
 
 </details>
 
