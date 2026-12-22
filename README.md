@@ -70,6 +70,17 @@ Laravel runs listeners for an exact event name before wildcard listeners. The pa
 
 The status events are dispatched as plain string names (`App\Events\Server\Suspended` and so on) with the server as the payload. The panel's `App\Events\*` wildcard listener treats them like any other custom event.
 
+## Releasing
+
+Bump `version` in `plugin.json`, add release notes at `.github/release-notes/vX.Y.Z.md` (optional), commit, then push a matching tag:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+The workflow checks that the tag matches `plugin.json`, builds `webhook-server-details.zip` and publishes the release with the zip attached.
+
 ## Compatibility
 
 Written against Pelican Panel 1.0 (main branch, December 2026). Requires PHP 8.4, as the panel does.

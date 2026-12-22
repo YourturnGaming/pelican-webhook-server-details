@@ -1,6 +1,12 @@
-name: Package plugin
+name: Release plugin
+
+# Push a tag like v1.2.0 (matching "version" in plugin.json) to build the zip
+# and publish a GitHub release with it attached. Publishing a release by hand
+# from the GitHub website works too; the zip is attached to it.
 
 on:
+  push:
+    tags: ['v*']
   release:
     types: [published]
 
@@ -8,14 +14,20 @@ permissions:
   contents: write
 
 jobs:
-  package:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve tag
+        id: tag
+        run: |
+          TAG="${{ github.event.release.tag_name || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Check the tag matches plugin.json
         run: |
-          TAG="${{ github.event.release.tag_name }}"
+          TAG="${{ steps.tag.outputs.tag }}"
           VERSION="$(jq -r '.version' plugin.json)"
           echo "Tag: $TAG  plugin.json: $VERSION"
           test "${TAG#v}" = "$VERSION"
@@ -26,7 +38,18 @@ jobs:
           cp -r plugin.json src LICENSE README.md dist/webhook-server-details/
           cd dist && zip -r webhook-server-details.zip webhook-server-details
 
-      - name: Attach zip to the release
+      - name: Publish release with the zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/webhook-server-details.zip --repo "${{ github.repository }}" --clobber
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/webhook-server-details.zip --repo "${{ github.repository }}" --clobber
+          else
+            NOTES_FILE=".github/release-notes/$TAG.md"
+            if [ -f "$NOTES_FILE" ]; then
+              gh release create "$TAG" dist/webhook-server-details.zip --repo "${{ github.repository }}" --title "$TAG" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" dist/webhook-server-details.zip --repo "${{ github.repository }}" --title "$TAG" --generate-notes
+            fi
+          fi
