@@ -1,0 +1,16 @@
+{
+  "id": "webhook-server-details",
+  "name": "Webhook Server Details",
+  "author": "Austin",
+  "version": "1.2.0",
+  "description": "Adds the server's allocation, node and owner to server webhook data, and puts Server\\Installed and the other server event classes back in the admin event picker. Also fires Server\\Suspended, Server\\Unsuspended and Server\\ReinstallStarted events.",
+  "category": "plugin",
+  "url": "https://github.com/YourturnGaming/pelican-webhook-server-details",
+  "update_url": "",
+  "namespace": "Austin\\WebhookServerDetails",
+  "class": "WebhookServerDetailsPlugin",
+  "panels": null,
+  "panel_version": null,
+  "api_version": 1,
+  "composer_packages": null
+}

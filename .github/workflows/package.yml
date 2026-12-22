@@ -1,0 +1,32 @@
+name: Package plugin
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches plugin.json
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          VERSION="$(jq -r '.version' plugin.json)"
+          echo "Tag: $TAG  plugin.json: $VERSION"
+          test "${TAG#v}" = "$VERSION"
+
+      - name: Build zip
+        run: |
+          mkdir -p dist/webhook-server-details
+          cp -r plugin.json src LICENSE README.md dist/webhook-server-details/
+          cd dist && zip -r webhook-server-details.zip webhook-server-details
+
+      - name: Attach zip to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/webhook-server-details.zip --repo "${{ github.repository }}" --clobber

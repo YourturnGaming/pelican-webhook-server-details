@@ -1,0 +1,166 @@
+PELICAN DISCORD WEBHOOK VALUES
+(JoanFo discord-webhooks plugin + webhook-server-details plugin, global/admin webhooks)
+
+PATH RULES
+  created: / updated: / deleted: events  ->  {{data.<field>}}
+  event: Server\Installed                ->  {{data.server.<field>}}
+  {{event}} and {{timestamp}} work everywhere, with no prefix.
+
+The IP:Port, node name and owner name values need the webhook-server-details
+plugin installed. Without it they show as plain text.
+
+The live preview and the Test button use sample data without the "data."
+wrapper, so these values show as plain text there. Test with a real
+throwaway server instead.
+
+
+==================================================================
+EVENT: created: Server
+==================================================================
+
+Title:        Server Created
+Description:  A new server has been provisioned.
+Footer:       {{event}}
+
+--- Fields ---
+
+Name:   Server Name
+Value:  {{data.name}}
+
+Name:   Server ID
+Value:  {{data.uuid_short}}
+
+Name:   Node
+Value:  {{data.node.name}}
+
+Name:   Owner
+Value:  {{data.user.username}}
+
+Name:   IP:Port
+Value:  {{data.allocation.ip}}:{{data.allocation.port}}
+
+Name:   Memory
+Value:  {{data.memory}} MB
+
+Name:   Disk
+Value:  {{data.disk}} MB
+
+Name:   Image
+Value:  {{data.image}}
+
+
+==================================================================
+EVENT: deleted: Server
+==================================================================
+
+Title:        Server Deleted
+Description:  A server has been permanently deleted.
+Footer:       {{event}}
+
+--- Fields ---
+
+Name:   Server Name
+Value:  {{data.name}}
+
+Name:   Server ID
+Value:  {{data.uuid_short}}
+
+Name:   Owner
+Value:  {{data.user.username}}
+
+Name:   Node
+Value:  {{data.node.name}}
+
+
+==================================================================
+EVENT: Server\Installed
+(set the event with tinker; it's missing from the picker)
+==================================================================
+
+Title:        Server Installation Complete
+Description:  A server has finished installing and is ready to use.
+Footer:       {{event}}
+
+--- Fields ---
+
+Name:   Server Name
+Value:  {{data.server.name}}
+
+Name:   Server ID
+Value:  {{data.server.uuid_short}}
+
+Name:   Node
+Value:  {{data.server.node.name}}
+
+Name:   Owner
+Value:  {{data.server.user.username}}
+
+Name:   IP:Port
+Value:  {{data.server.allocation.ip}}:{{data.server.allocation.port}}
+
+Name:   Image
+Value:  {{data.server.image}}
+
+Name:   Install Type
+Value:  First install: {{data.initialInstall}}
+
+(true/false values come out as "1" or blank, not as words. Discord rejects
+a message with an empty field value, so always keep text around them.)
+
+
+==================================================================
+EVENTS: Server\Suspended / Server\Unsuspended / Server\ReinstallStarted
+(added by webhook-server-details 1.2.0; fire only when the status changes)
+==================================================================
+
+These use the same {{data.<field>}} paths as created/deleted: Server.
+Use one webhook per event so each gets its own title and colour.
+
+--- Server\Suspended ---
+Title:        Server Suspended
+Description:  A server has been suspended.
+
+--- Server\Unsuspended ---
+Title:        Server Unsuspended
+Description:  A server has been unsuspended.
+
+--- Server\ReinstallStarted ---
+Title:        Server Reinstalling
+Description:  A server reinstall has started.
+(Pair it with Server\Installed, which fires when the reinstall finishes.)
+
+Footer (all three):   {{event}}
+
+--- Fields (all three) ---
+
+Name:   Server Name
+Value:  {{data.name}}
+
+Name:   Server ID
+Value:  {{data.uuid_short}}
+
+Name:   Owner
+Value:  {{data.user.username}}
+
+Name:   Node
+Value:  {{data.node.name}}
+
+Name:   IP:Port
+Value:  {{data.allocation.ip}}:{{data.allocation.port}}
+
+
+==================================================================
+EXTRAS
+==================================================================
+
+For Installed, put "server." after "data." in each of these.
+
+Owner email         {{data.user.email}}
+Node FQDN           {{data.node.fqdn}}
+IP alias            {{data.allocation.ip_alias}}
+Full UUID           {{data.uuid}}
+Description         {{data.description}}
+CPU limit (%)       {{data.cpu}}
+Swap (MB)           {{data.swap}}
+Install status      Status: {{data.status}}   (blank = OK; keep the label, Discord rejects empty fields)
+Event time          {{timestamp}}
