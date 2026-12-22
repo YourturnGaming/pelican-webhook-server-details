@@ -4,8 +4,12 @@ namespace Austin\WebhookServerDetails\Providers;
 
 use App\Enums\ServerState;
 use App\Events\Server\Installed;
+use App\Extensions\Webhooks\WebhookTypeService;
 use App\Models\Server;
+use Austin\WebhookServerDetails\Webhooks\SafeDiscordSchema;
 use BackedEnum;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +31,11 @@ use Illuminate\Support\ServiceProvider;
  *    "updated: Server", which also fires on every other edit. When the status actually
  *    changes, a dedicated event is dispatched as a plain string name under App\Events\,
  *    which the panel's wildcard webhook listener picks up with the server as its data.
+ *
+ * 4. Safe Discord values: if JoanFo's Discord webhooks plugin is installed, its type is
+ *    swapped for SafeDiscordSchema, which fills {{variables}} without breaking the JSON.
+ *    The panel keeps whichever type registers first, so the swap happens once every
+ *    provider has booted. If anything doesn't look as expected, it's left alone.
  */
 class WebhookServerDetailsProvider extends ServiceProvider
 {
@@ -85,6 +94,10 @@ class WebhookServerDetailsProvider extends ServiceProvider
             }
         });
 
+        $this->app->booted(static function (): void {
+            self::useSafeDiscordSchema();
+        });
+
         Event::listen('global:webhook.events', static function (array &$events): void {
             foreach (self::SERVER_EVENTS as $event) {
                 if (!in_array($event, $events, true)) {
@@ -92,6 +105,34 @@ class WebhookServerDetailsProvider extends ServiceProvider
                 }
             }
         });
+    }
+
+    private static function useSafeDiscordSchema(): void
+    {
+        $original = 'JoanFo\\DiscordWebhooks\\Schemas\\DiscordSchema';
+
+        try {
+            if (!class_exists($original) || !app()->bound(WebhookTypeService::class)) {
+                return;
+            }
+
+            $service = app(WebhookTypeService::class);
+            $current = $service->get('discord');
+
+            // Only replace the exact class this was written against.
+            if ($current === null || $current::class !== $original) {
+                return;
+            }
+
+            $safe = new SafeDiscordSchema();
+
+            // register() keeps the first schema for an id, so replace it in place.
+            \Closure::bind(function () use ($safe): void {
+                $this->schemas['discord'] = $safe;
+            }, $service, WebhookTypeService::class)();
+        } catch (Throwable $exception) {
+            Log::warning('webhook-server-details: left the Discord webhook type unchanged: ' . $exception->getMessage());
+        }
     }
 
     private static function stateValue(mixed $state): ?string

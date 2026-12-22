@@ -4,14 +4,10 @@ PELICAN DISCORD WEBHOOK VALUES
 PATH RULES
   created: / updated: / deleted: events  ->  {{data.<field>}}
   event: Server\Installed                ->  {{data.server.<field>}}
-  {{event}} and {{timestamp}} have no prefix.
+  {{event}} and {{timestamp}} work everywhere, with no prefix.
 
-DON'T USE {{event}} ON "event:" WEBHOOKS. The panel pastes values into the
-message's JSON without escaping them. {{event}} on those comes out as
-"event: Server\Installed", and the backslash makes the JSON invalid, so an
-empty message is sent and Discord rejects it (HTTP 400). Type the footer
-text yourself instead. The same goes for any value that can contain a
-double quote, a backslash or a line break (descriptions, odd server names).
+Needs webhook-server-details 1.3.0 or newer for {{event}} on "event:"
+webhooks. Older versions break the message over the backslash in the name.
 
 The IP:Port, node name and owner name values need the webhook-server-details
 plugin installed. Without it they show as plain text.
@@ -86,7 +82,7 @@ EVENT: Server\Installed
 
 Title:        Server Installation Complete
 Description:  A server has finished installing and is ready to use.
-Footer:       event: Server\Installed      (type it; don't use {{event}})
+Footer:       {{event}}
 
 --- Fields ---
 
@@ -108,11 +104,8 @@ Value:  {{data.server.allocation.ip}}:{{data.server.allocation.port}}
 Name:   Image
 Value:  {{data.server.image}}
 
-Name:   Install Type
-Value:  First install: {{data.initialInstall}}
-
-(true/false values come out as "1" or blank, not as words. Discord rejects
-a message with an empty field value, so always keep text around them.)
+Name:   First Install
+Value:  {{data.initialInstall}}        (shows true / false)
 
 
 ==================================================================
@@ -136,8 +129,7 @@ Title:        Server Reinstalling
 Description:  A server reinstall has started.
 (Pair it with Server\Installed, which fires when the reinstall finishes.)
 
-Footer: type it per webhook; don't use {{event}}:
-  event: Server\Suspended / event: Server\Unsuspended / event: Server\ReinstallStarted
+Footer (all three):   {{event}}
 
 --- Fields (all three) ---
 
@@ -170,5 +162,5 @@ Full UUID           {{data.uuid}}
 Description         {{data.description}}
 CPU limit (%)       {{data.cpu}}
 Swap (MB)           {{data.swap}}
-Install status      Status: {{data.status}}   (blank = OK; keep the label, Discord rejects empty fields)
+Install status      {{data.status}}   (blank = OK; an empty field shows "-")
 Event time          {{timestamp}}

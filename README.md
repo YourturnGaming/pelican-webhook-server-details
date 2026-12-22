@@ -24,6 +24,15 @@ These only showed up as `updated: Server`, which also fires on every rename and 
 
 Pair `ReinstallStarted` with `Server\Installed` to get a message when a reinstall starts and another when it finishes.
 
+**4. Makes Discord `{{variables}}` safe** (needs [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks))
+
+The Discord plugin pastes values into the message's JSON without escaping them. Anything with a backslash, double quote or line break makes the JSON invalid. That includes every `event: Server\…` name from `{{event}}`, a description with a line break, or a server name with quotes. When that happens, an empty message is sent and Discord rejects it with HTTP 400. This plugin swaps in a subclass of the Discord type that fills each value separately, so nothing can break the JSON. It also:
+
+- shows true/false as `true` / `false` instead of `1` / nothing
+- puts `-` in an embed field whose name or value comes out blank, since Discord rejects the whole message over one empty field
+
+If the Discord plugin isn't installed, or its type isn't the class this was written against, the swap is skipped and nothing changes.
+
 ## Install
 
 1. Download `webhook-server-details.zip` from the latest [release](../../releases).
@@ -42,7 +51,7 @@ Every event wraps its data under `data`:
 | `Server\Suspended` / `Unsuspended` / `ReinstallStarted` | `{{data.<field>}}` | `{{data.name}}` |
 | `Server\Installed` | `{{data.server.<field>}}` | `{{data.server.name}}` |
 
-`{{event}}` and `{{timestamp}}` have no prefix. Don't use `{{event}}` on `event:` webhooks; see Gotchas.
+`{{event}}` and `{{timestamp}}` work everywhere with no prefix.
 
 Fields this plugin makes available, on top of the server's own:
 
@@ -60,16 +69,18 @@ See [`discord-webhook-values.txt`](discord-webhook-values.txt) for ready-to-past
 ## Gotchas
 
 - **The preview and Test button won't show these values.** They use the panel's sample data, which has no `data` wrapper, so your paths appear as plain text there. Test with a real throwaway server.
-- **Don't use `{{event}}` on `event:` webhooks.** The panel pastes values into the message's JSON without escaping them. For these events `{{event}}` comes out as `event: Server\Installed`, and the backslash makes the JSON invalid, so an empty message is sent and Discord rejects it with HTTP 400. Type the footer text yourself. The same applies to any value that can contain a double quote, a backslash or a line break, such as a server description.
-- **True/false values come out as `1` or blank.** Discord rejects a message with an empty field value, so keep some text around them, for example `First install: {{data.initialInstall}}`.
 - **The extra details go to every webhook on these events.** Node and user secrets (daemon token, password, MFA data) are hidden by the panel, but the owner's email and the node's FQDN are included. That matters if you also send these events to a Regular (non-Discord) webhook.
 - **Event names live under `App\Events\Server\`.** The panel only sends custom events from that namespace. If the panel ever adds its own class with the same name, you'd get duplicate messages.
+
+- **Before 1.3.0, or without the Discord plugin's type swapped in:** values with a backslash, quote or line break break the message, so `{{event}}` can't be used on `event:` webhooks, and true/false come out as `1` / blank.
 
 ## How it works
 
 Laravel runs listeners for an exact event name before wildcard listeners. The panel's webhook dispatcher listens on wildcards (`eloquent.created*`, `App\Events\*`), so this plugin's exact-name listeners run first and load the related records onto the same server object the dispatcher then reads.
 
 The status events are dispatched as plain string names (`App\Events\Server\Suspended` and so on) with the server as the payload. The panel's `App\Events\*` wildcard listener treats them like any other custom event.
+
+The panel keeps whichever webhook type registers first under an id, so the safe Discord type is swapped into the panel's type registry in an `app->booted()` callback, after every plugin provider has booted. It extends the Discord plugin's own class and only changes how variables are filled. Timestamps, flags, delivery and retries all stay the plugin's.
 
 ## Releasing
 
