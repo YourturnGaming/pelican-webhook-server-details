@@ -72,14 +72,11 @@ The status events are dispatched as plain string names (`App\Events\Server\Suspe
 
 ## Releasing
 
-Bump `version` in `plugin.json`, add release notes at `.github/release-notes/vX.Y.Z.md` (optional), commit, then push a matching tag:
+1. Bump `version` in `plugin.json` and commit.
+2. On GitHub, go to **Releases → Draft a new release**, create a tag matching the version (for example `v1.3.0`) and publish it. Release notes for each version are kept in `.github/release-notes/`.
+3. The workflow checks the tag matches `plugin.json`, builds `webhook-server-details.zip` and attaches it to the release.
 
-```bash
-git tag v1.3.0
-git push origin v1.3.0
-```
-
-The workflow checks that the tag matches `plugin.json`, builds `webhook-server-details.zip` and publishes the release with the zip attached.
+Pushing a tag from the command line (`git push origin v1.3.0`) also works: the workflow creates the release itself.
 
 ## Compatibility
 

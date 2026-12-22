@@ -1,14 +1,14 @@
 name: Release plugin
 
-# Push a tag like v1.2.0 (matching "version" in plugin.json) to build the zip
-# and publish a GitHub release with it attached. Publishing a release by hand
-# from the GitHub website works too; the zip is attached to it.
+# Publish a release on GitHub with a tag like v1.2.0 (matching "version" in
+# plugin.json). This builds webhook-server-details.zip and attaches it.
+# A tag pushed from the command line also works: it creates the release itself.
 
 on:
-  push:
-    tags: ['v*']
   release:
     types: [published]
+  push:
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -43,7 +43,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
+          # A release made on the website also counts as a tag push, so wait briefly
+          # and let the release-published run do the upload in that case.
+          if [ "${{ github.event_name }}" = "push" ]; then sleep 20; fi
           if gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "Release already exists; the release-published run attaches the zip."
+              exit 0
+            fi
             gh release upload "$TAG" dist/webhook-server-details.zip --repo "${{ github.repository }}" --clobber
           else
             NOTES_FILE=".github/release-notes/$TAG.md"
