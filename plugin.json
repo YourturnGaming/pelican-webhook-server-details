@@ -2,7 +2,7 @@
   "id": "webhook-server-details",
   "name": "Webhook Server Details",
   "author": "YourturnGaming",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Better server webhooks: allocation, node and owner in the data, Server\\Installed back in the event picker, new Suspended, Unsuspended, ReinstallStarted, Started, Stopped and Crashed events, and Discord {{variables}} that can't break the message.",
   "category": "plugin",
   "url": "https://github.com/YourturnGaming/pelican-webhook-server-details",

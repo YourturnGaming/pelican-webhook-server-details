@@ -3,6 +3,8 @@
 namespace Austin\WebhookServerDetails\Webhooks;
 
 use App\Models\WebhookConfiguration;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Log;
 use JoanFo\DiscordWebhooks\Schemas\DiscordSchema;
 
 /**
@@ -22,6 +24,8 @@ use JoanFo\DiscordWebhooks\Schemas\DiscordSchema;
  *    rejects the whole message over one empty field
  *  - text longer than Discord's limits is cut short with "…" instead of the whole
  *    message being rejected
+ *  - when Discord refuses a message, its reason is written to the panel log next to
+ *    the panel's own "delivery failed" line, so it can be read under Panel Logs
  * Unknown paths still come out as their own name, as in the panel.
  */
 class SafeDiscordSchema extends DiscordSchema
@@ -63,6 +67,26 @@ class SafeDiscordSchema extends DiscordSchema
         // Nothing is left to replace, so the parent's own replaceVars() pass is a no-op
         // apart from any {{...}} that a value itself contained.
         return parent::preparePayload($copy, []);
+    }
+
+    public function deliver(WebhookConfiguration $webhookConfiguration, array $payload, array $headers): Response
+    {
+        $response = parent::deliver($webhookConfiguration, $payload, $headers);
+
+        if ($response->status() >= 400 && $response->status() !== 429) {
+            // Discord's reply names the part it refused, e.g. embeds.0.fields.2.value.
+            // The webhook URL holds a secret token, so only the id is logged.
+            $reason = mb_substr(trim($response->body()), 0, 1500);
+
+            Log::warning(sprintf(
+                'Webhook #%d: Discord refused the message (HTTP %d): %s',
+                $webhookConfiguration->id,
+                $response->status(),
+                $reason === '' ? '(no reason given)' : $reason,
+            ));
+        }
+
+        return $response;
     }
 
     /**

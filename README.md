@@ -180,7 +180,7 @@ The queue worker is still running the old code. Restart it: **Admin → Settings
 **Nothing arrives at all.**
 1. Did you restart the queue worker after installing or updating (**Admin → Settings → Save**)?
 2. Is the plugin enabled under **Admin → Plugins**?
-3. Check the panel's log for `Webhook #… delivery … failed`. A `400` usually means a field name was left empty in the editor.
+3. Check **Panel Logs** for `Webhook #… delivery … failed`. Just above it, this plugin logs Discord's own reason, as `Webhook #…: Discord refused the message (HTTP 400): …`. The reason names the part Discord refused, for example `embeds.0.fields.2.name`, which is embed 1, field 3, its name. A `401` or `404` means the webhook URL is wrong; copy it again from Discord.
 
 **I never get a Crashed message.**
 Crash detection is set per node in Wings' `config.yml`, not in the panel. It's on by default. Wings skips a crash within 60 seconds of the last one, and messages can take up to a minute to arrive.
@@ -224,7 +224,7 @@ For server events, the plugin adds the server's node and owner to the data that 
 
 **Crash event.** Wings logs a `server:crashed` activity (exit code, OOM flag, last console lines) and sends it with its next activity batch. Once the panel has stored it and linked it to the server, it fires `ActivityLogged`. The plugin catches that and dispatches `App\Events\Server\Crashed` with the server's fields plus `crash.*`. The log is trimmed to its last ~1,000 characters so it fits in a Discord field.
 
-**Safe Discord values.** The Discord plugin fills `{{values}}` by search-and-replace on the message's JSON text without escaping. A backslash (every `event: Server\…` name), a double quote or a line break makes the JSON invalid, so an empty message is sent and Discord answers 400. The plugin swaps in a subclass of the Discord plugin's own webhook type that fills each value separately, cuts anything over Discord's length limits, then lets the original finish the message (timestamps, flags, delivery, retries). The panel keeps whichever type registers first under an id, so the swap happens in an `app->booted()` callback. It only happens if `JoanFo\DiscordWebhooks\Schemas\DiscordSchema` is the registered type. Otherwise nothing changes.
+**Safe Discord values.** The Discord plugin fills `{{values}}` by search-and-replace on the message's JSON text without escaping. A backslash (every `event: Server\…` name), a double quote or a line break makes the JSON invalid, so an empty message is sent and Discord answers 400. The plugin swaps in a subclass of the Discord plugin's own webhook type that fills each value separately, cuts anything over Discord's length limits, then lets the original finish the message. If Discord refuses a message, the plugin logs Discord's reason (never the webhook URL, which contains a secret token) (timestamps, flags, delivery, retries). The panel keeps whichever type registers first under an id, so the swap happens in an `app->booted()` callback. It only happens if `JoanFo\DiscordWebhooks\Schemas\DiscordSchema` is the registered type. Otherwise nothing changes.
 
 </details>
 
