@@ -42,7 +42,7 @@ Every event wraps its data under `data`:
 | `Server\Suspended` / `Unsuspended` / `ReinstallStarted` | `{{data.<field>}}` | `{{data.name}}` |
 | `Server\Installed` | `{{data.server.<field>}}` | `{{data.server.name}}` |
 
-`{{event}}` and `{{timestamp}}` work everywhere with no prefix.
+`{{event}}` and `{{timestamp}}` have no prefix. Don't use `{{event}}` on `event:` webhooks; see Gotchas.
 
 Fields this plugin makes available, on top of the server's own:
 
@@ -60,6 +60,7 @@ See [`discord-webhook-values.txt`](discord-webhook-values.txt) for ready-to-past
 ## Gotchas
 
 - **The preview and Test button won't show these values.** They use the panel's sample data, which has no `data` wrapper, so your paths appear as plain text there. Test with a real throwaway server.
+- **Don't use `{{event}}` on `event:` webhooks.** The panel pastes values into the message's JSON without escaping them. For these events `{{event}}` comes out as `event: Server\Installed`, and the backslash makes the JSON invalid, so an empty message is sent and Discord rejects it with HTTP 400. Type the footer text yourself. The same applies to any value that can contain a double quote, a backslash or a line break, such as a server description.
 - **True/false values come out as `1` or blank.** Discord rejects a message with an empty field value, so keep some text around them, for example `First install: {{data.initialInstall}}`.
 - **The extra details go to every webhook on these events.** Node and user secrets (daemon token, password, MFA data) are hidden by the panel, but the owner's email and the node's FQDN are included. That matters if you also send these events to a Regular (non-Discord) webhook.
 - **Event names live under `App\Events\Server\`.** The panel only sends custom events from that namespace. If the panel ever adds its own class with the same name, you'd get duplicate messages.

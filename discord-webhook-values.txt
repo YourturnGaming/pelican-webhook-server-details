@@ -4,7 +4,14 @@ PELICAN DISCORD WEBHOOK VALUES
 PATH RULES
   created: / updated: / deleted: events  ->  {{data.<field>}}
   event: Server\Installed                ->  {{data.server.<field>}}
-  {{event}} and {{timestamp}} work everywhere, with no prefix.
+  {{event}} and {{timestamp}} have no prefix.
+
+DON'T USE {{event}} ON "event:" WEBHOOKS. The panel pastes values into the
+message's JSON without escaping them. {{event}} on those comes out as
+"event: Server\Installed", and the backslash makes the JSON invalid, so an
+empty message is sent and Discord rejects it (HTTP 400). Type the footer
+text yourself instead. The same goes for any value that can contain a
+double quote, a backslash or a line break (descriptions, odd server names).
 
 The IP:Port, node name and owner name values need the webhook-server-details
 plugin installed. Without it they show as plain text.
@@ -79,7 +86,7 @@ EVENT: Server\Installed
 
 Title:        Server Installation Complete
 Description:  A server has finished installing and is ready to use.
-Footer:       {{event}}
+Footer:       event: Server\Installed      (type it; don't use {{event}})
 
 --- Fields ---
 
@@ -129,7 +136,8 @@ Title:        Server Reinstalling
 Description:  A server reinstall has started.
 (Pair it with Server\Installed, which fires when the reinstall finishes.)
 
-Footer (all three):   {{event}}
+Footer: type it per webhook; don't use {{event}}:
+  event: Server\Suspended / event: Server\Unsuspended / event: Server\ReinstallStarted
 
 --- Fields (all three) ---
 
