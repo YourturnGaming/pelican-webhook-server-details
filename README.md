@@ -1,95 +1,181 @@
 # Webhook Server Details
 
-A small [Pelican Panel](https://pelican.dev) plugin that makes server webhooks more useful. It's meant to sit alongside a Discord webhooks plugin such as [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks), but it changes the event data, so it works with any webhook type.
+**Better Discord notifications for your [Pelican Panel](https://pelican.dev) servers.**
 
-## What it does
+Out of the box, Pelican's webhooks leave a lot out. You can't show a new server's IP and port, its node name, or its owner. "Installation complete" is missing from the event list. Suspensions and reinstalls have no event of their own. And some messages fail to send at all. This plugin fixes all of that.
 
-**1. Adds the allocation, node and owner to server webhook data**
+It's built to go with [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks), the plugin that adds Discord as a webhook type.
 
-The panel builds webhook data from the server record, and it only includes related records that happen to be loaded already. On `created: Server` nothing is loaded yet, so templates can't reach the IP, port, node name or owner. This plugin loads them first, for `created`, `updated` and `deleted: Server` and for `Server\Installed`.
+---
 
-**2. Puts the `App\Events\Server\*` events back in the admin event picker**
+## ✨ What you get
 
-Since panel PR #2377, the global webhook picker only lists server events from `App\Models\Server`. That drops `Server\Installed`, `BackupCompleted`, `SubUserAdded` and `SubUserRemoved`, and a webhook that already uses one of them fails validation when you save it. The plugin adds them back through the panel's `global:webhook.events` hook.
-
-**3. Adds suspend, unsuspend and reinstall events**
-
-These only showed up as `updated: Server`, which also fires on every rename and resource change. The plugin fires a dedicated event only when the server's status actually changes:
-
-| Event in the picker | Fires when |
-|---|---|
-| `event: Server\Suspended` | a server is suspended |
-| `event: Server\Unsuspended` | a suspension is lifted |
-| `event: Server\ReinstallStarted` | a reinstall begins (admin or user) |
-
-Pair `ReinstallStarted` with `Server\Installed` to get a message when a reinstall starts and another when it finishes.
-
-**4. Makes Discord `{{variables}}` safe** (needs [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks))
-
-The Discord plugin pastes values into the message's JSON without escaping them. Anything with a backslash, double quote or line break makes the JSON invalid. That includes every `event: Server\…` name from `{{event}}`, a description with a line break, or a server name with quotes. When that happens, an empty message is sent and Discord rejects it with HTTP 400. This plugin swaps in a subclass of the Discord type that fills each value separately, so nothing can break the JSON. It also:
-
-- shows true/false as `true` / `false` instead of `1` / nothing
-- puts `-` in an embed field whose name or value comes out blank, since Discord rejects the whole message over one empty field
-
-If the Discord plugin isn't installed, or its type isn't the class this was written against, the swap is skipped and nothing changes.
-
-## Install
-
-1. Download `webhook-server-details.zip` from the latest [release](../../releases).
-2. In the panel, go to **Admin → Plugins**, import the zip, then install it.
-3. Restart the queue worker: `php artisan queue:restart`.
-
-To update, import the new zip over the old one, use the plugin's update or reinstall action, then restart the queue worker again.
-
-## Template paths
-
-Every event wraps its data under `data`:
-
-| Event | Path pattern | Example |
+| | Without this plugin | With it |
 |---|---|---|
-| `created` / `updated` / `deleted: Server` | `{{data.<field>}}` | `{{data.name}}` |
-| `Server\Suspended` / `Unsuspended` / `ReinstallStarted` | `{{data.<field>}}` | `{{data.name}}` |
-| `Server\Installed` | `{{data.server.<field>}}` | `{{data.server.name}}` |
+| 🌐 **IP:Port** on a new server | shows the placeholder text | now shows up |
+| 🖥️ **Node** | a number like `2` | the node's name |
+| 👤 **Owner** | a number like `4` | the owner's username |
+| ✅ **Install complete** event | missing from the event list | back in the list |
+| ⏸️ **Suspended / unsuspended** | only a general "server updated" event | their own events |
+| 🔄 **Reinstall started** | only a general "server updated" event | its own event |
+| ⚠️ **Messages with `{{event}}`, quotes or line breaks** | Discord rejects them (error 400) | sent normally |
+| ☑️ **Yes/no values** | `1` or blank | `true` / `false` |
 
-`{{event}}` and `{{timestamp}}` work everywhere with no prefix.
+---
 
-Fields this plugin makes available, on top of the server's own:
+## 📦 Installing
 
-| What | Path (add `server.` after `data.` for Installed) |
+1. Download **`webhook-server-details.zip`** from the [latest release](../../releases/latest).
+2. In your panel, go to **Admin → Plugins**, import the zip, and click **Install**.
+3. Restart the queue worker so it picks up the plugin:
+   ```bash
+   php artisan queue:restart
+   ```
+
+**Updating:** import the new zip over the old one, use the plugin's **Update / Reinstall** action, then run `php artisan queue:restart` again.
+
+> You also need [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks) installed to send to Discord. Everything except the message-sending fix also works with Regular (non-Discord) webhooks.
+
+---
+
+## 🚀 Quick start: a "Server Suspended" message
+
+1. Go to **Admin → Webhooks → New Webhook** and paste your Discord webhook URL.
+2. On the **Events** tab, tick **`event: Server\Suspended`**.
+3. On the **Payload** tab, add an embed:
+
+   | Setting | Value |
+   |---|---|
+   | Title | `Server Suspended` |
+   | Description | `A server has been suspended.` |
+   | Footer | `{{event}}` |
+
+   Then add these fields:
+
+   | Name | Value |
+   |---|---|
+   | Server Name | `{{data.name}}` |
+   | Server ID | `{{data.uuid_short}}` |
+   | Owner | `{{data.user.username}}` |
+   | Node | `{{data.node.name}}` |
+   | IP:Port | `{{data.allocation.ip}}:{{data.allocation.port}}` |
+
+4. Save, then suspend a test server. 🎉
+
+For ready-to-paste embeds for every event, see **[`discord-webhook-values.txt`](discord-webhook-values.txt)**.
+
+---
+
+## 📋 Which event should I use?
+
+| I want a message when… | Tick this event |
 |---|---|
-| IP:Port | `{{data.allocation.ip}}:{{data.allocation.port}}` |
+| a server is created | `created: Server` |
+| a server finishes installing (or reinstalling) | `event: Server\Installed` |
+| a reinstall starts | `event: Server\ReinstallStarted` |
+| a server is suspended | `event: Server\Suspended` |
+| a suspension is lifted | `event: Server\Unsuspended` |
+| a server is deleted | `deleted: Server` |
+| a backup finishes | `event: Server\BackupCompleted` |
+| a subuser is added / removed | `event: Server\SubUserAdded` / `SubUserRemoved` |
+
+💡 For reinstalls, pair **ReinstallStarted** with **Installed** to get a "started" message and a "finished" message.
+
+---
+
+## 🧩 Writing your message: the `{{values}}`
+
+Everything about the server sits under `data`. Pick your starting point from the event:
+
+| Event | Start with | Example |
+|---|---|---|
+| `created`, `updated` or `deleted: Server` | `data.` | `{{data.name}}` |
+| `Server\Suspended`, `Unsuspended`, `ReinstallStarted` | `data.` | `{{data.name}}` |
+| `Server\Installed` | `data.server.` | `{{data.server.name}}` |
+
+### Handy values
+
+Examples use `data.`. For **Installed**, use `data.server.` instead.
+
+| Shows | Value |
+|---|---|
+| Server name | `{{data.name}}` |
+| Short ID | `{{data.uuid_short}}` |
+| IP and port | `{{data.allocation.ip}}:{{data.allocation.port}}` |
 | IP alias | `{{data.allocation.ip_alias}}` |
 | Node name | `{{data.node.name}}` |
-| Node FQDN | `{{data.node.fqdn}}` |
 | Owner username | `{{data.user.username}}` |
 | Owner email | `{{data.user.email}}` |
+| Memory / disk | `{{data.memory}} MB` / `{{data.disk}} MB` |
+| CPU limit | `{{data.cpu}}%` |
+| Docker image | `{{data.image}}` |
+| Description | `{{data.description}}` |
+| Event name | `{{event}}` (no `data.`) |
+| Time | `{{timestamp}}` (no `data.`) |
 
-See [`discord-webhook-values.txt`](discord-webhook-values.txt) for ready-to-paste Discord embeds.
+**Installed also has:**
 
-## Gotchas
+| Shows | Value |
+|---|---|
+| Install worked? | `{{data.successful}}` → `true` / `false` |
+| First install? | `{{data.initialInstall}}` → `true` / `false` |
 
-- **The preview and Test button won't show these values.** They use the panel's sample data, which has no `data` wrapper, so your paths appear as plain text there. Test with a real throwaway server.
-- **The extra details go to every webhook on these events.** Node and user secrets (daemon token, password, MFA data) are hidden by the panel, but the owner's email and the node's FQDN are included. That matters if you also send these events to a Regular (non-Discord) webhook.
-- **Event names live under `App\Events\Server\`.** The panel only sends custom events from that namespace. If the panel ever adds its own class with the same name, you'd get duplicate messages.
+---
 
-- **Before 1.3.0, or without the Discord plugin's type swapped in:** values with a backslash, quote or line break break the message, so `{{event}}` can't be used on `event:` webhooks, and true/false come out as `1` / blank.
+## 🛠️ Troubleshooting
 
-## How it works
+**My message shows `data.name` instead of the server's name.**
+- **Testing with the Preview or Test button?** Those use built-in sample data that doesn't match real events, so values won't fill in there. Test with a real server instead.
+- **Is the starting point right for the event?** Check the table above: Installed uses `data.server.`, everything else uses `data.`.
+- **Typo?** Any value the panel can't find is shown as its own name.
 
-Laravel runs listeners for an exact event name before wildcard listeners. The panel's webhook dispatcher listens on wildcards (`eloquent.created*`, `App\Events\*`), so this plugin's exact-name listeners run first and load the related records onto the same server object the dispatcher then reads.
+**My IP shows as `0.0.0.0`.**
+Your allocations listen on every address. Set an alias on the node's allocations and use `{{data.allocation.ip_alias}}`.
 
-The status events are dispatched as plain string names (`App\Events\Server\Suspended` and so on) with the server as the payload. The panel's `App\Events\*` wildcard listener treats them like any other custom event.
+**A field shows `-`.**
+That value was empty, for example a server with no description. The plugin puts `-` there because Discord rejects any message with an empty field.
 
-The panel keeps whichever webhook type registers first under an id, so the safe Discord type is swapped into the panel's type registry in an `app->booted()` callback, after every plugin provider has booted. It extends the Discord plugin's own class and only changes how variables are filled. Timestamps, flags, delivery and retries all stay the plugin's.
+**Nothing arrives at all.**
+1. Did you run `php artisan queue:restart` after installing or updating?
+2. Is the plugin enabled under **Admin → Plugins**?
+3. Check the panel's log for `Webhook #… delivery … failed`. A `400` usually means a field name was left empty in the editor.
 
-## Releasing
+**`event: Server\Installed` isn't in the event list.**
+Make sure the plugin is installed and enabled. If it still doesn't appear, run `php artisan optimize:clear`.
+
+---
+
+## 🔒 Privacy note
+
+For server events, the plugin adds the server's node and owner to the data that webhooks receive. The panel keeps secrets out: the node's daemon token, user passwords and 2FA data are never included. The **owner's email** and the **node's address** are included, though. That only matters if you also send these events to a Regular webhook pointing somewhere you don't control.
+
+---
+
+<details>
+<summary><strong>🔧 How it works (for the curious)</strong></summary>
+
+**Server details.** The panel builds webhook data from the server record and only includes related records that are already loaded. When a server is first created, nothing is loaded, so the allocation, node and owner are missing. The plugin listens for the exact server events (`eloquent.created: App\Models\Server` and so on, plus `Server\Installed`). Laravel runs exact-name listeners before wildcard ones, and the panel's webhook dispatcher listens on wildcards, so the plugin loads those records onto the server just before the webhook reads it.
+
+**Missing events.** Since panel PR #2377, the global event picker only lists server events from `App\Models\Server`, which drops the `App\Events\Server\*` classes. The plugin adds them back through the panel's `global:webhook.events` hook. The form and the API both validate against that list.
+
+**Suspend, unsuspend and reinstall events.** These only show up as `updated: Server`, which also fires on every other edit. When a server's `status` actually changes, the plugin dispatches `App\Events\Server\Suspended`, `Unsuspended` or `ReinstallStarted` as a plain event name with the server as its data. The panel's `App\Events\*` listener sends them like any other event. If the panel ever adds its own class with one of these names, you'd get duplicate messages.
+
+**Safe Discord values.** The Discord plugin fills `{{values}}` by search-and-replace on the message's JSON text without escaping. A backslash (every `event: Server\…` name), a double quote or a line break makes the JSON invalid, so an empty message is sent and Discord answers 400. The plugin swaps in a subclass of the Discord plugin's own webhook type that fills each value separately, then lets the original finish the message (timestamps, flags, delivery, retries). The panel keeps whichever type registers first under an id, so the swap happens in an `app->booted()` callback. It only happens if `JoanFo\DiscordWebhooks\Schemas\DiscordSchema` is the registered type. Otherwise nothing changes.
+
+</details>
+
+<details>
+<summary><strong>📤 Releasing a new version (maintainers)</strong></summary>
 
 1. Bump `version` in `plugin.json` and commit.
-2. On GitHub, go to **Releases → Draft a new release**, create a tag matching the version (for example `v1.3.0`) and publish it. Release notes for each version are kept in `.github/release-notes/`.
-3. The workflow checks the tag matches `plugin.json`, builds `webhook-server-details.zip` and attaches it to the release.
+2. Optionally add release notes at `.github/release-notes/vX.Y.Z.md`.
+3. On GitHub, go to **Releases → Draft a new release**, create a tag matching the version (for example `v1.3.0`), and publish.
+4. The workflow checks that the tag matches `plugin.json`, then builds `webhook-server-details.zip` and attaches it to the release.
 
-Pushing a tag from the command line (`git push origin v1.3.0`) also works: the workflow creates the release itself.
+Pushing a tag from the command line (`git push origin v1.3.0`) works too: the workflow creates the release itself.
 
-## Compatibility
+</details>
 
-Written against Pelican Panel 1.0 (main branch, December 2026). Requires PHP 8.4, as the panel does.
+---
+
+**Compatibility:** Pelican Panel 1.0 (tested against main, December 2026) · PHP 8.4 · **Licence:** [MIT](LICENSE)
