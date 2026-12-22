@@ -29,12 +29,16 @@ It's built to go with [JoanFo1456/discord-webhooks](https://github.com/JoanFo145
 
 1. Download **`webhook-server-details.zip`** from the [latest release](../../releases/latest).
 2. In your panel, go to **Admin → Plugins**, import the zip, and click **Install**.
-3. Restart the queue worker so it picks up the plugin:
+3. Restart the queue worker so it picks up the plugin. **No SSH?** Go to **Admin → Settings** and click **Save**, even with no changes. Saving settings restarts the queue worker. With SSH:
    ```bash
    php artisan queue:restart
    ```
 
-**Updating:** import the new zip over the old one, use the plugin's **Update / Reinstall** action, then run `php artisan queue:restart` again.
+**Updating:** import the new zip over the old one, use the plugin's **Update / Reinstall** action, then restart the queue worker again.
+
+> ⚠️ **Don't skip the restart.** Discord messages are built by the queue worker, which keeps running the old code until it restarts. Skip it and the new events still fire, but messages with `{{event}}` or line breaks fail with error 400.
+
+> 💬 A **"Could not install yarn dependencies"** warning in the log during install is harmless. The panel tries to build front-end assets for every plugin. This one has none.
 
 > You also need [JoanFo1456/discord-webhooks](https://github.com/JoanFo1456/discord-webhooks) installed to send to Discord. Everything except the message-sending fix also works with Regular (non-Discord) webhooks.
 
@@ -170,8 +174,11 @@ Your allocations listen on every address. Set an alias on the node's allocations
 **A field shows `-`.**
 That value was empty, for example a server with no description. The plugin puts `-` there because Discord rejects any message with an empty field.
 
+**Messages fail with error 400 right after installing or updating.**
+The queue worker is still running the old code. Restart it: **Admin → Settings → Save**, or `php artisan queue:restart`.
+
 **Nothing arrives at all.**
-1. Did you run `php artisan queue:restart` after installing or updating?
+1. Did you restart the queue worker after installing or updating (**Admin → Settings → Save**)?
 2. Is the plugin enabled under **Admin → Plugins**?
 3. Check the panel's log for `Webhook #… delivery … failed`. A `400` usually means a field name was left empty in the editor.
 
